@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Arcade Football Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #222;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #score-board {
+            color: #fff;
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        canvas {
+            background-color: #38733c;
+            border: 5px solid #fff;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 4px;
+        }
+        .controls-hint {
+            color: #aaa;
+            margin-top: 15px;
+            font-size: 14px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">Player: <span id="p-score">0</span> | AI Bot: <span id="ai-score">0</span></div>
+    <canvas id="pitch" width="800" height="500"></canvas>
+    <div class="controls-hint">Use <b>ARROW KEYS</b> to run and push the ball into the right goal!</div>
+
+    <script>
+        const canvas = document.getElementById("pitch");
+        const ctx = canvas.getContext("2d");
+
+        // Score tracking
+        let playerScore = 0;
+        let aiScore = 0;
+
+        // Entities configurations
+        const player = {
+            x: 200,
+            y: 250,
+            radius: 15,
+            speed: 4,
+            vx: 0,
+            vy: 0,
+            color: "#3498db" // Blue
+        };
+
+        const ai = {
+            x: 600,
+            y: 250,
+            radius: 15,
+            speed: 2.8,
+            vx: 0,
+            vy: 0,
+            color: "#e74c3c" // Red
+        };
+
+        const ball = {
+            x: 400,
+            y: 250,
+            radius: 10,
+            vx: 0,
+            vy: 0,
+            friction: 0.98,
+            color: "#ffffff"
+        };
+
+        // Goalpost setups
+        const goalWidth = 15;
+        const goalHeight = 120;
+        const leftGoal = { x: 0, y: canvas.height / 2 - goalHeight / 2 };
+        const rightGoal = { x: canvas.width - goalWidth, y: canvas.height / 2 - goalHeight / 2 };
+
+        // Keyboard Controls State
+        const keys = {};
+        window.addEventListener("keydown", e => keys[e.key] = true);
+        window.addEventListener("keyup", e => keys[e.key] = false);
+
+        // Reset positions after scoring
+        function resetPitch() {
+            player.x = 200;
+            player.y = canvas.height / 2;
+            player.vx = 0;
+            player.vy = 0;
+
+            ai.x = 600;
+            ai.y = canvas.height / 2;
+            ai.vx = 0;
+            ai.vy = 0;
+
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.vx = 0;
+            ball.vy = 0;
+        }
+
+        // Standard Circle-to-Circle Collision & Physics Response
+        function handleCollision(circle1, circle2, isBall = false) {
+            const dx = circle2.x - circle1.x;
+            const dy = circle2.y - circle1.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const minDist = circle1.radius + circle2.radius;
+
+            if (distance < minDist) {
+                // Overlap resolution
+                const overlap = minDist - distance;
+                const nx = dx / distance;
+                const ny = dy / distance;
+
+                if (isBall) {
+                    // Push the ball forward based on impact velocity
+                    circle2.x += nx * overlap;
+                    circle2.y += ny * overlap;
+                    circle2.vx = nx * (Math.abs(circle1.vx) + 5);
+                    circle2.vy = ny * (Math.abs(circle1.vy) + 5);
+                } else {
+                    // Solid body collision bounce between players
+                    circle1.x -= nx * (overlap / 2);
+                    circle1.y -= ny * (overlap / 2);
+                }
+            }
+        }
+
+        // Draw Pitch Lines
+        function drawPitch() {
+            ctx.fillStyle = "#38733c";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Center line
+            ctx.strokeStyle = "rgba(255,255,255,0.4)";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+
+            // Center circle
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 70, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Penalty Boxes
+            ctx.strokeRect(0, canvas.height / 2 - 100, 80, 200);
+            ctx.strokeRect(canvas.width - 80, canvas.height / 2 - 100, 80, 200);
+
+            // Draw Nets
+            ctx.fillStyle = "rgba(255,255,255,0.8)";
+            ctx.fillRect(leftGoal.x, leftGoal.y, goalWidth, goalHeight);
+            ctx.fillRect(rightGoal.x, rightGoal.y, goalWidth, goalHeight);
+        }
+
+        function drawCircle(obj) {
+            ctx.fillStyle = obj.color;
+            ctx.beginPath();
+            ctx.arc(obj.x, obj.y, obj.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#111";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Main Loop Engine
+        function update() {
+            // 1. Player Physics & Input
+            player.vx = 0;
+            player.vy = 0;
+            if (keys["ArrowUp"]) player.vy = -player.speed;
+            if (keys["ArrowDown"]) player.vy = player.speed;
+            if (keys["ArrowLeft"]) player.vx = -player.speed;
+            if (keys["ArrowRight"]) player.vx = player.speed;
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // 2. Simple Tracking AI Opponent
+            const aiDx = ball.x - ai.x;
+            const aiDy = ball.y - ai.y;
+            const aiDist = Math.sqrt(aiDx * aiDx + aiDy * aiDy);
+            
+            if (aiDist > 10) {
+                ai.vx = (aiDx / aiDist) * ai.speed;
+                ai.vy = (aiDy / aiDist) * ai.speed;
+                ai.x += ai.vx;
+                ai.y += ai.vy;
+            }
+
+            // 3. Ball Physics & Momentum Friction
+            ball.vx *= ball.friction;
+            ball.vy *= ball.friction;
+            ball.x += ball.vx;
+            ball.y += ball.vy;
+
+            // 4. Object Bounds Management
+            [player, ai, ball].forEach(obj => {
+                if (obj.x - obj.radius < 0) obj.x = obj.radius;
+                if (obj.x + obj.radius > canvas.width) obj.x = canvas.width - obj.radius;
+                if (obj.y - obj.radius < 0) obj.y = obj.radius;
+                if (obj.y + obj.radius > canvas.height) obj.y = canvas.height - obj.radius;
+            });
+
+            // 5. Handle Body Collisions
+            handleCollision(player, ball, true);
+            handleCollision(ai, ball, true);
+            handleCollision(player, ai, false);
+
+            // 6. Goal Scoring Validation
+            // Left Goal Check (AI scores)
+            if (ball.x - ball.radius <= goalWidth && ball.y > leftGoal.y && ball.y < leftGoal.y + goalHeight) {
+                aiScore++;
+                document.getElementById("ai-score").innerText = aiScore;
+                resetPitch();
+            }
+            // Right Goal Check (Player scores)
+            if (ball.x + ball.radius >= canvas.width - goalWidth && ball.y > rightGoal.y && ball.y < rightGoal.y + goalHeight) {
+                playerScore++;
+                document.getElementById("p-score").innerText = playerScore;
+                resetPitch();
+            }
+
+            // 7. Clear and Re-render canvas viewport
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPitch();
+            drawCircle(player);
+            drawCircle(ai);
+            // Draw regular pattern styling lines onto the ball object
+            drawCircle(ball);
+
+            requestAnimationFrame(update);
+        }
+
+        // Initialize engine loop
+        resetPitch();
+        update();
+    </script>
+</body>
+</html>
